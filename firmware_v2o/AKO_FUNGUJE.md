@@ -6,7 +6,7 @@ návrhov, LOGIKA.mmd = stav 18.10., zastaraný). Pri každej zmene firmvéru sa 
 Zdroj: vetva v2o-arduino3, worktree /home/claude/Claude/nestbox_a3, súbory firmware_v2o/nestbox/src/. Riadky = stav 24.11.2026.
 Buildy (FleetNest Device.firmware, overené 30.11.2026 14:xx): J0 U9K2M3J0 = Nov 28 2026 14:02:37; kanál v2o_a3 = Nov 28 2026
 18:12:59 (a3_20261128_1812_app.bin); **Peugeot VXQH2SY2 = a3 Nov 28 2026 18:12:59 od 30.11. 07:17** (prechod z master
-11:51:49, OTA VALID boot 374; tabuľka oddielov ešte stará – zmení sa sama pri prvom behu motora, pozri 3.8).
+11:51:49, OTA VALID boot 374; nová tabuľka oddielov s coredump od 30.11. 18:26 b379, pozri 3.8).
 
 Súvisiace (čítať pred tvrdením):
 - merania (odber, napätia, časy): /home/claude/notes/MERANIA.md
@@ -186,8 +186,9 @@ Server nestbox-ota 2.8.0 (/home/claude/GitHub/NestBox-OTA ota_server.py _sniff_p
   vymaže, PG303 – bez toho nekonečný reštart, 2Z 23.11. 12:32) -> „PART OK <cieľ> coredump 64K @ff0000 spiffs 8064K“.
 - PART=CD zapne aj na USB (stôl), PART=0 vypne natrvalo pre tento cieľ, PART? stav. Po pokuse / chybe ten istý build
   neopakuje, novší build skúsi raz.
-- Overené: J0 23.11. 13:18:56 (motor 924 ot., 15,42 V) „PART v2o_cd written“, 13:20 „PART OK“. Peugeot: čaká na beh
-  motora (od OTA VALID 30.11. 07:17 max 12,33 V).
+- Overené: J0 23.11. 13:18:56 (motor 924 ot., 15,42 V) „PART v2o_cd written“, 13:20 „PART OK“. Peugeot VXQH2SY2: 30.11.
+  18:26:34 b378 „PART v2o_cd written - restart“, 18:26:40 b379 „FS 8128K > part 8064K - erased OK“, 18:26:41 „PART OK
+  v2o_cd coredump 64K @ff0000 spiffs 8064K“ (sám pri prvom behu motora po OTA, bez príkazu).
 
 ## 4. Príkazy (FleetNest commands / web /api/control)
 SNIFF=1[,min] | SNIFF=0 | SNIFF? | SNIFF_BUSES= | SNIFF_LIMIT= | SNIFF_PURGE | SNIFF_VEH= ; OTA_READY | OTA_CHECK | OTA? |
