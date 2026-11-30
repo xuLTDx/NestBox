@@ -4,7 +4,9 @@ Vojtech 24.11.2026: „Ako nechceš si takéto informácie niekde popísať? Čo
 odbočkami, podmienkami + čo máme zistené, čo sa rieši.“ Toto je JEDINÝ popis aktuálneho správania (NAVRH.md = história
 návrhov, LOGIKA.mmd = stav 18.10., zastaraný). Pri každej zmene firmvéru sa upraví TU, v tom istom commite.
 Zdroj: vetva v2o-arduino3, worktree /home/claude/Claude/nestbox_a3, súbory firmware_v2o/nestbox/src/. Riadky = stav 24.11.2026.
-Na J0 beží build Nov 27 2026 14:28:13 (OTA VALID 27.11. 14:35:59, b54; commit 623cc07). Na v2o_a3: build Nov 28 2026 12:34:31.
+Buildy (FleetNest Device.firmware, overené 30.11.2026 14:xx): J0 U9K2M3J0 = Nov 28 2026 14:02:37; kanál v2o_a3 = Nov 28 2026
+18:12:59 (a3_20261128_1812_app.bin); **Peugeot VXQH2SY2 = a3 Nov 28 2026 18:12:59 od 30.11. 07:17** (prechod z master
+11:51:49, OTA VALID boot 374; tabuľka oddielov ešte stará – zmení sa sama pri prvom behu motora, pozri 3.8).
 
 Súvisiace (čítať pred tvrdením):
 - merania (odber, napätia, časy): /home/claude/notes/MERANIA.md
@@ -48,10 +50,11 @@ CD1 (v2o_probe): PROBE=<bus>,VW z FleetNest aj webu – 136 adries (0x700–0x77
 | telemetry.cpp | záznamy (každú 1 s pri motore), motor beží?, čítania UDS (E/U/F riadky profilu), príkazy z FleetNest, modem úloha |
 | cardecode.cpp | hodnoty z CAN1 vysielaní (K0 pevne + profil C riadky) |
 | profile.cpp/.h | profil auta zo servera (/spiffs/profile.txt): V, M, E, C, U, F, O riadky |
-| txqueue.cpp | rad na doručenie: záznam sa zahodí až po ACK servera; PSRAM, prežije reštart; zvyšok z SD |
+| txqueue.cpp | rad na doručenie: záznam sa zahodí až po ACK servera; PSRAM, prežije reštart (nie hlboký spánok -> pred spánkom do LittleFS); /DATA/<n>.ACK; zvyšok z SD (3.1, 3.3) |
 | teleclient.cpp | UDP k FleetNest ingest (ACK po uložení) |
 | ota.cpp | pull-OTA, WiFi zoznam (places), profil, LOG upload (PG49), stavové riadky (statusLine/otaLog), PG340 sniff upload |
 | otaverify.cpp | nový build platí až po prvom prihlásení na server (inak späť) |
+| part.cpp | jednorazová zmena tabuľky oddielov (+ coredump 64 KB), sama pri behu motora po potvrdení buildu (3.8) |
 | sniff.cpp | sniff 3 zbernice → /SNIFF/S<n>.LOG, minúty v NVS, 60 dní čistenie, PG340 delenie súboru |
 | sdwriter.cpp | jediný zapisovač SD (potvrdené zápisy) |
 | cellmodem.cpp | SIM7600: CMUX + PPP, GNSS, SMS |
@@ -93,6 +96,11 @@ webStart → wdt. loop(): web, can1Tick, readTick, sniffTick, wifiTick, instTick
 - Rad (txqueue.h): 1 MB PSRAM (~1 h jazdy po 1 záznam/s), prežije reštart a pád, nie výpadok napájania ani hlboký spánok.
   Plný → najstarší von: so SD kópiou sa neskôr dohrá zo SD, bez nej sa počíta ako stratený (lost=). Bez SD: od 50 % len
   čas/poloha/rýchlosť/smer, od 80 % 1 záznam za 10 s. Záznamy zo státia (SD vyp.) aj do SPIFFS.
+- PG223 (commit 8e2036d, 14.11.) poradie posielania: najnovší záznam (keď je v rade nevybavené > 20 s, každých 5 s) ->
+  rad, najstarší prvý -> doplnenie zo SD (replay) len na pozadí, keď rad nemá čo poslať, 1 paket naraz. Prečo: Peugeot
+  12.11. boot 226-228 replay išiel pred radom -> jazda 1 záznam za ~19 s, server dostával len svoje duplikáty.
+- PG223 /DATA/<n>.ACK: čas (ms) každého potvrdeného záznamu, 4 B, len pridávanie, zápis každých 5 s a pred reštartom /
+  spánkom (txqAckFlush). Replay potvrdené vynechá („REPLAY acked=<n> not sent again“). RESEND= značky ignoruje.
 - Stavové riadky (PID 0x399 = 921): statusLine()/otaLog() – idú v záznamoch, v DB čitateľné cez fn_db/st.sh.
 
 ### 3.2 WiFi – kedy hľadá (main.cpp wifiSearch, 207)
@@ -106,7 +114,12 @@ webStart → wdt. loop(): web, can1Tick, readTick, sniffTick, wifiTick, instTick
 Zaspí, keď VŠETKO platí: STANDBY_AUTO; 12 V pod 12,8 V nepretržite 10 s (PG148) a nie pod 7 V (stôl); CAN1 ticho 5 min
 (STANDBY_QUIET_MS, pri hlásení zo státia 10 s); hlásenie zo státia doručené; nový build nečaká na overenie; SMS o batérii
 odoslaná; OTA sťahovanie beží najviac 3 min navyše (STANDBY_OTA_WAIT_MS); PG340: posielanie sniffu najviac 20 min navyše
-(STANDBY_SNIFFUP_WAIT_MS); obe čakania začínajú odznova pri každom novom parkovaní (build Nov 28 11:57:24, predtým raz za boot). Pred spánkom: sniff súbor a rad zavreté, modem + WiFi vypnuté. Hlboký spánok: ULP meria 12 V
+(STANDBY_SNIFFUP_WAIT_MS); obe čakania začínajú odznova pri každom novom parkovaní (build Nov 28 11:57:24, predtým raz za boot). Pred spánkom: sniff súbor a rad zavreté, modem + WiFi vypnuté.
+PG223: PSRAM (rad) sa v hlbokom spánku MAŽE (overené J0 12.11. 22:30 „0 records kept (reserve lost)“; ESP32-WROVER, PSRAM
+na VDD_SDIO, ESP-IDF ho v deep sleep vždy vypne, sleep_modes.c:630) -> každý nepotvrdený záznam ide pred spánkom do
+vnútornej flash (LittleFS, oddiel „spiffs“, súbor /spiffs/txq_sb.bin cez .new + premenovanie); po zobudení späť do radu
+s vlastnou identitou, SD sa nečíta. Riadok po zobudení „TXQ sleep n=<n> <B>B <ms>ms ok|FAILED back=<n>“, po výpadku
+napájania „TXQ <n> records back from flash“. Peugeot 30.11. b375/b376: „TXQ sleep n=0 0B … ok back=0“. Hlboký spánok: ULP meria 12 V
 každých 200 ms, zobudí pri ≥ 12,8 V; každé 3 h hlásenie zo státia (GNSS max 150 s, 1 záznam, doručenie max 60 s).
 
 ### 3.4 OTA, WiFi zoznam, profil (ota.cpp otaTask, slučka každé 2 s)
@@ -158,6 +171,23 @@ Server nestbox-ota 2.8.0 (/home/claude/GitHub/NestBox-OTA ota_server.py _sniff_p
   na konci „CRASHLOOP <časť> on again“. Úroveň sa vynuluje po 24 h bez slučky.
 - 2 pády za 10 min alebo vypnutá časť → OTA kontrola hneď po sieti (nie po 60 s), „OTA-PULL CHECK crash loop“.
 - Obmedzenie: pád ešte pred crashLoopBegin (setup pred otaBegin) sa nezaráta. Build označený dobrý: „CRASHLOOP build marked good (24 h)“.
+
+### 3.8 Zmena tabuľky oddielov (part.cpp/.h, PG177 12.11. + PG300/PG303 23.11., commit 7e91982)
+- Cieľ: + oddiel „coredump“ 64 KB na 0xFF0000 (výpis pádu, crash.cpp PG198), „spiffs“ o 64 KB menší; nvs, otadata,
+  app0, app1 bajt po bajte rovnaké. Zavádzač ani OTA tabuľku nemenia – robí to tento firmvér jedným zápisom sektora 0x8000.
+- SAMO (PG300), bez príkazu: keď (1) tabuľka vo flash je presne známa stará (part.cpp TABLES), (2) build je potvrdený
+  (OTA VALID), (3) 12 V ≥ 13,0 V nepretržite 30 s (PART_MIN_V/PART_STABLE_MS = beží motor; nikdy na USB), (4) v rade
+  najviac 5 záznamov, (5) nebeží OTA. Prečo motor: 12.11. dohoda „auto naštartované na jeden update“ – výpadok napájania
+  počas zápisu (desiatky ms) = box nenaštartuje. NAHRATIE firmvéru je naopak len pri VYPNUTOM motore (flashAllowed),
+  preto sa tabuľka nemení v tom istom momente ako OTA, ale pri najbližšom behu motora po potvrdení.
+- Zápis: ESP-IDF zápis do tabuľky zakazuje (DANGEROUS_WRITE_ABORTS) -> na jeden sektor dočasná kópia os_func s
+  region_protected len pre 0x8000; prečítanie späť, pri rozdiele zapíše starú („PART ERR verify … old restored“).
+- Riadky: „PART <cieľ> written“ -> reštart -> „FS <K> > part <K> - erased OK“ (LittleFS väčší než nový oddiel sa raz
+  vymaže, PG303 – bez toho nekonečný reštart, 2Z 23.11. 12:32) -> „PART OK <cieľ> coredump 64K @ff0000 spiffs 8064K“.
+- PART=CD zapne aj na USB (stôl), PART=0 vypne natrvalo pre tento cieľ, PART? stav. Po pokuse / chybe ten istý build
+  neopakuje, novší build skúsi raz.
+- Overené: J0 23.11. 13:18:56 (motor 924 ot., 15,42 V) „PART v2o_cd written“, 13:20 „PART OK“. Peugeot: čaká na beh
+  motora (od OTA VALID 30.11. 07:17 max 12,33 V).
 
 ## 4. Príkazy (FleetNest commands / web /api/control)
 SNIFF=1[,min] | SNIFF=0 | SNIFF? | SNIFF_BUSES= | SNIFF_LIMIT= | SNIFF_PURGE | SNIFF_VEH= ; OTA_READY | OTA_CHECK | OTA? |
