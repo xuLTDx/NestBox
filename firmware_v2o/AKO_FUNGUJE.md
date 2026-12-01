@@ -124,7 +124,12 @@ každých 200 ms, zobudí pri ≥ 12,8 V; každé 3 h hlásenie zo státia (GNSS
 
 ### 3.4 OTA, WiFi zoznam, profil (ota.cpp otaTask, slučka každé 2 s)
 - Kontrola buildu: každých 6 h (OTA_PERIODIC_MS) alebo OTA_READY / OTA_CHECK. Sťahuje s pokračovaním (Range), flash až pri
-  vypnutom motore a ≥ 11,5 V. Nikdy nižšia verzia.
+  vypnutom motore a ≥ 11,5 V. Nikdy nižšia verzia v rámci jedného druhu buildu.
+- Druhy buildu (CD13, Vojtech 1.12. „cd13 áno“; build po 1.12. + nestbox-ota 2.10.0): box posiela variant=NestBox_v2O
+  (stabilný, env v2o), NestBox_v2O_probe (v2o_probe), NestBox_v2O_test (v2o_test, NB_TEST_BUILD). Kanál *_probe / *_test
+  = ten druh, iný kanál = stabilný. Rovnaký druh → len novší build; iný druh → build kanála aj keď je starší (návrat zo
+  sondy na stabilný bez nového vydania); presne ten istý build → nikdy (starý probe build hlási NestBox_v2O, inak by sa
+  sťahoval dokola). Prečo: 2Z na probe builde 1.12. by sa na stabilný 28.11. nevrátil. Staré buildy = stabilný.
 - Hlásenie zo státia (build Nov 28 2026 11:57:24, Vojtech 28.11. „3 áno“): hneď po sieti len kontrola buildu + sťahovanie
   (nie WiFi zoznam, LOG, sniff, flash); nie pri nízkej batérii; sťahovanie pokračuje pri ďalšom prebudení (OTAD_OFF, 64 KB).
   Prečo: J0 27.11. 20:54 OTA_READY v státí, do 28.11. 09:31 (5 prebudení) build nestiahol (otaTask čakal 60 s).

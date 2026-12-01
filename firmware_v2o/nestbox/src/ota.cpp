@@ -59,7 +59,17 @@ __attribute__((used)) const char NESTBOX_IMAGE_MARK[] = "NESTBOX_V2O_IMAGE_MARK_
 #define OTA_CHUNK        4096
 #define OTA_TIMEOUT_MS   15000
 #define OTA_PERIODIC_MS  (6UL * 3600UL * 1000UL)
+// CD13 (1.12.2026, Vojtech "cd13 áno"): the build kind goes to the server, which compares dates only within one kind and
+// offers the channel's build even when older if the kind differs. Why: OTA never downgrades by date, so 2Z on the probe
+// build of 1.12. could not go back to the stable build of 28.11. without a needless new stable build. Old builds send
+// "NestBox_v2O" = stable.
+#if NB_PROBE
+#define OTA_VARIANT      "NestBox_v2O_probe"
+#elif NB_TEST_BUILD
+#define OTA_VARIANT      "NestBox_v2O_test"
+#else
 #define OTA_VARIANT      "NestBox_v2O"
+#endif
 
 static char s_token[68], s_host[128] = "ultd.mooo.com";
 static uint16_t s_port = 6001;               // freematics-ota LISTEN_PORT (v1F default)
