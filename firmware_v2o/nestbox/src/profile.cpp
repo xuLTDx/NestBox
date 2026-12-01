@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "cardecode.h"
+#include "standby.h"
 
 #define PROF_PATH "/spiffs/profile.txt"
 #define PROF_TMP  "/spiffs/profile.tmp"
@@ -109,6 +110,9 @@ static bool parse(const char* text, Profile* p)
       o.everyS = atoi(f[6]);
       if (o.everyS < 2) o.everyS = 10;
       if (o.pid) p->nObd++;
+    } else if (!strcmp(f[0], "B") && n >= 3) {   // FN329 (profile.h); checked in standbyBattLimits
+      p->battLow = atof(f[1]);
+      p->battCrit = atof(f[2]);
     } else if (!strcmp(f[0], "F") && n >= 7 && p->nFast < PROF_FAST_MAX) {   // PG319 (profile.h)
       ProfFast& q = p->fast[p->nFast];
       q.tx = strtoul(f[1], nullptr, 10);
@@ -145,6 +149,7 @@ void profileBegin()
   Profile* p = (Profile*)ps_malloc(sizeof(Profile));
   if (p && parse(text, p)) {
     snprintf(s_storedVer, sizeof(s_storedVer), "%s", p->ver);
+    standbyBattLimits(p->battLow, p->battCrit);   // FN329: also for a car without a profile (version only)
     if (p->ver[0] && p->code[0]) {           // version "" = the car has no profile: the old way (VEH)
       s_val = (ProfVal*)ps_calloc(p->nCan ? p->nCan : 1, sizeof(ProfVal));
       if (s_val) { s_prof = p; p = nullptr; }
@@ -165,8 +170,8 @@ bool profileStore(const String& body, bool* changed, char* summary, int cap)
   if (!p) { snprintf(summary, cap, "no memory"); return false; }
   bool ok = parse(body.c_str(), p);
   if (ok) {
-    snprintf(summary, cap, "%s %.8s c=%u u=%u o=%u f=%u%s", p->code[0] ? p->code : "none", p->ver, p->nCan, p->nUds,
-             p->nObd, p->nFast, p->motorObd ? " m=obd" : p->motorCan ? " m=can" : "");
+    snprintf(summary, cap, "%s %.8s c=%u u=%u o=%u f=%u%s b=%.1f/%.1f", p->code[0] ? p->code : "none", p->ver, p->nCan,
+             p->nUds, p->nObd, p->nFast, p->motorObd ? " m=obd" : p->motorCan ? " m=can" : "", p->battLow, p->battCrit);
     if (strcmp(p->ver, s_storedVer)) {
       FILE* f = fopen(PROF_TMP, "wb");      // tmp + rename: a power loss never leaves half a file
       bool w = f && fwrite(body.c_str(), 1, body.length(), f) == body.length();

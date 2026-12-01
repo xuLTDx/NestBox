@@ -82,6 +82,9 @@ RTC_DATA_ATTR static uint8_t s_canArmed;      // ext1 was on for this sleep (for
 RTC_DATA_ATTR static uint8_t s_battLvl;       // 0 ok, 1 low, 2 critical
 RTC_DATA_ATTR static time_t s_battAlertAt;
 RTC_DATA_ATTR static time_t s_parkSince;      // first sleep after a run (0 = not known: power-on)
+// FN329: the car's levels from the profile; RTC because standbyEarly() checks the battery on a sleep wake before
+// profileBegin() runs (0 = power-on, no profile read yet -> the defaults)
+RTC_DATA_ATTR static float s_battLowV, s_battCritV;
 static volatile uint8_t s_battPend;           // this wake: an alert to send (status line + SMS)
 static volatile bool s_battSmsWait;           // the SMS not tried yet - the report waits (max BATT_SMS_WAIT_MS)
 static bool s_battLine;
@@ -314,7 +317,8 @@ static void standbyEarlyWake()
     s_canWakeOff = 0; s_canWakes = 0;  // PG-p23: the 3 h report gives the CAN wake a new chance
     // PG260: the resting voltage now - nothing started yet (modem, WiFi off)
     s_battV = read12V();
-    uint8_t lvl = s_battV < BATT_CRIT_V ? 2 : s_battV < BATT_LOW_V ? 1 : 0;
+    float lowV = s_battLowV > 0 ? s_battLowV : BATT_LOW_V, critV = s_battCritV > 0 ? s_battCritV : BATT_CRIT_V;
+    uint8_t lvl = s_battV < critV ? 2 : s_battV < lowV ? 1 : 0;
     time_t now = time(nullptr);
     if (lvl && (lvl > s_battLvl || now - s_battAlertAt >= BATT_REPEAT_S)) { s_battPend = lvl; s_battSmsWait = true; }
     if (lvl > s_battLvl) s_battLvl = lvl;
@@ -599,6 +603,14 @@ uint8_t standbyBattPending(char* sms, int cap, const char* devid)
   else
     snprintf(sms, cap, "NestBox %s: slaba bateria %.1f V, auto stoji %s. Nastartujte.", devid, s_battV, park);
   return s_battPend;
+}
+
+void standbyBattLimits(float low, float crit)
+{
+  // a typo in FleetNest must not silence the alert or send an SMS every wake: 10-14 V, critical below low
+  if (!(low >= 10.0f && low <= 14.0f && crit >= 10.0f && crit < low)) { low = BATT_LOW_V; crit = BATT_CRIT_V; }   // also NaN
+  s_battLowV = low;
+  s_battCritV = crit;
 }
 
 void standbyBattSmsDone() { s_battSmsWait = false; }

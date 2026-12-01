@@ -15,6 +15,9 @@
 //                                                       field >= 0: the rules of one pid go together (u32n)
 //   U  <number> <tx> <rx> <buses> <dids>                a UDS 22 read; buses "-" = switched off, the number stays
 //   O  <tx> <rx> <buses> <obd pid> <pid> <every s>      an OBD 01 question while the engine runs, raw data bytes
+//   B  <low V>  <critical V>                            FN329 (1.12.2026): the car's battery alert levels (standby.h);
+//                                                       also with version "" code "" (a car without a profile) - then
+//                                                       only this line is used, the rest stays the old way (VEH)
 //   F  <tx> <rx> <buses> <did> <pid> <every s>          PG319: a UDS 22 read of its own pace (>= 1 s) while the engine
 //                                                       runs; the answer bytes after the DID go raw as <pid> once after
 //                                                       each change (not in every record)
@@ -65,6 +68,7 @@ struct Profile {
   uint8_t motorNb, motorBytes[4];
   float motorMult;
   uint16_t udsEveryS;
+  float battLow, battCrit;              // FN329: the B line, 0 = none
   uint8_t nCan, nUds, nObd, nFast;
   ProfCan can[PROF_CAN_MAX];
   ProfUds uds[PROF_UDS_MAX];

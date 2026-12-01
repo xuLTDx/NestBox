@@ -49,7 +49,7 @@ CD1 (v2o_probe): PROBE=<bus>,VW z FleetNest aj webu – 136 adries (0x700–0x77
 | standby.cpp/.h | spánok, prebudenie ULP od 12 V, hlásenie pri státí každé 3 h |
 | telemetry.cpp | záznamy (každú 1 s pri motore), motor beží?, čítania UDS (E/U/F riadky profilu), príkazy z FleetNest, modem úloha |
 | cardecode.cpp | hodnoty z CAN1 vysielaní (K0 pevne + profil C riadky) |
-| profile.cpp/.h | profil auta zo servera (/spiffs/profile.txt): V, M, E, C, U, F, O riadky |
+| profile.cpp/.h | profil auta zo servera (/spiffs/profile.txt): V, M, E, C, U, F, O, B (batéria, FN329) riadky |
 | txqueue.cpp | rad na doručenie: záznam sa zahodí až po ACK servera; PSRAM, prežije reštart (nie hlboký spánok -> pred spánkom do LittleFS); /DATA/<n>.ACK; zvyšok z SD (3.1, 3.3) |
 | teleclient.cpp | UDP k FleetNest ingest (ACK po uložení) |
 | ota.cpp | pull-OTA, WiFi zoznam (places), profil, LOG upload (PG49), stavové riadky (statusLine/otaLog), PG340 sniff upload |
@@ -115,6 +115,12 @@ Zaspí, keď VŠETKO platí: STANDBY_AUTO; 12 V pod 12,8 V nepretržite 10 s (PG
 (STANDBY_QUIET_MS, pri hlásení zo státia 10 s); hlásenie zo státia doručené; nový build nečaká na overenie; SMS o batérii
 odoslaná; OTA sťahovanie beží najviac 3 min navyše (STANDBY_OTA_WAIT_MS); PG340: posielanie sniffu najviac 20 min navyše
 (STANDBY_SNIFFUP_WAIT_MS); obe čakania začínajú odznova pri každom novom parkovaní (build Nov 28 11:57:24, predtým raz za boot). Pred spánkom: sniff súbor a rad zavreté, modem + WiFi vypnuté.
+Batéria (PG260, FN329 1.12. „329 áno“): pri hlásení zo státia (každé 3 h) sa zmeria pokojové napätie pred modemom; pod
+„nízka“ → „ERR BATT low“ + SMS majiteľovi, pod „kritická“ → „ERR BATT critical“ + SMS a ďalej len spánok bez hlásení;
+rovnaká úroveň znova najskôr o 24 h, po jazde „OK BATT“ a odznova. Hranice pri aute vo FleetNest, prídu s profilom
+(riadok B, aj auto bez profilu = len verzia + B, prázdny kód → box ostáva pri VEH); bez B riadku 12,0 / 11,9 V
+(standby.h, predtým 12,2: 26.11.–1.12. 8× low pri 12,10–12,20 V). Mimo 10–14 V alebo kritická ≥ nízka → predvolené.
+Platí od ďalšieho štartu (RTC, standbyEarly beží pred profileBegin). Riadok „PROFIL … b=nízka/kritická new“.
 PG223: PSRAM (rad) sa v hlbokom spánku MAŽE (overené J0 12.11. 22:30 „0 records kept (reserve lost)“; ESP32-WROVER, PSRAM
 na VDD_SDIO, ESP-IDF ho v deep sleep vždy vypne, sleep_modes.c:630) -> každý nepotvrdený záznam ide pred spánkom do
 vnútornej flash (LittleFS, oddiel „spiffs“, súbor /spiffs/txq_sb.bin cez .new + premenovanie); po zobudení späť do radu

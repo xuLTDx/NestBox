@@ -25,7 +25,10 @@
 // from the box alone (19 mA sleep, MERANIA.md) plus the car's own quiescent draw - the Toyota (70 Ah) could be
 // flat after weeks and nobody would know. The resting voltage is measured at the 3 h report wake, before the
 // modem starts. The levels are the usual lead-acid resting values (~50 % / ~25 %), NEOVERENE for these batteries.
-#define BATT_LOW_V             12.2f      // under: "ERR BATT low" + SMS to the owner
+// FN329 (1.12.2026, Vojtech "329 áno"): the levels come per car from FleetNest with the profile (B line, profile.h);
+// these are the defaults without it. Low was 12.2 V: 26.11.-1.12. 8 x "ERR BATT low" at 12.10-12.20 V (J0 5x,
+// Peugeot 3x), SMS to the owner up to twice a day on healthy batteries - Vojtech: "skúsme pod 12 V".
+#define BATT_LOW_V             12.0f      // under: "ERR BATT low" + SMS to the owner
 #define BATT_CRIT_V            11.9f      // under: "ERR BATT critical" + SMS, then no more 3 h reports (sleep only)
 #define BATT_REPEAT_S          86400      // the same level again at most once per 24 h
 #define STANDBY_REPORT_GPS_S   150        // max wait for a fix in the parked report
@@ -49,4 +52,5 @@ void standbyRemote(const char* cmd);            // p59: CMD=ULP_READ | STANDBY? 
 int standbyStatus(char* buf, int cap);
 // PG260: an alert of this report wake waiting for its SMS: 1 low / 2 critical (0 = none); the text into sms
 uint8_t standbyBattPending(char* sms, int cap, const char* devid);
+void standbyBattLimits(float low, float crit);  // FN329: profile B line (profileBegin); 0 / out of range = defaults
 void standbyBattSmsDone();                      // the SMS was tried (or no owner number): the box may sleep

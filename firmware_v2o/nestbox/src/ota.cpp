@@ -355,10 +355,10 @@ static void profileFetch(OtaConn& c)
   String body = readAll(c);
   c.stop();
   bool changed = false;
-  char sum[48];
+  char sum[64];
   bool ok = profileStore(body, &changed, sum, sizeof(sum));
   if (!ok || changed) {
-    char m[64];
+    char m[80];
     snprintf(m, sizeof(m), ok ? "PROFIL %s new" : "PROFIL ERR %s", sum);
     otaLog(m);
   }
