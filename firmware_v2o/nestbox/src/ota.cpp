@@ -288,6 +288,10 @@ static String urlBuild()
 #define PLACES_EVERY_S 7200
 #define PLACES_RETRY_MS 600000UL
 static void placesFetch(bool force, bool clock, time_t now, bool cmd = false);
+#if NB_PROBE
+static void probeListFetch(bool clock);       // CD13, below
+#endif
+static int httpPost(OtaConn& c, const char* path, const uint8_t* body, int n, String* answer);
 
 // PG296 (23.11.2026, Vojtech "296 ano", FleetNest FN271): command WIFI_SYNC = fetch the WiFi list now, WITHOUT the
 // firmware check. Why: 20.11. 2Z fetched the list at 15:16 (ota_server.log), the company networks were added at
@@ -384,7 +388,65 @@ static void placesFetch(bool force, bool clock, time_t now, bool cmd)
     otaLog(m);
   }
   profileFetch(c);                            // PG283: the same link, right after the WiFi list
+#if NB_PROBE
+  probeListFetch(true);                       // CD13: fallback for a list FleetNest changed later
+#endif
 }
+
+#if NB_PROBE
+// CD13 / FN308 (1.12.2026, telemetry.cpp "probe by VIN"): the question list and the result over the OTA server.
+// The VIN goes in the request (?vin=): a new box logs in BEFORE it has read the VIN (login has VIN= only once it
+// is known), so FleetNest would not know the car yet at the first GET.
+const char* telemetryVin();
+bool probePlDue();
+void probePlStore(int code, const String& body, bool clock);
+bool probePlResult(const char** text, int* len, const char** ver);
+void probePlSent();
+static bool netDefault()
+{
+  CellLink* cell = telemetryWifiForData() ? nullptr : telemetryCellLink();
+  if (!telemetryWifiForData() && !(cell && cell->up())) return false;
+  if (cell) cell->makeDefault();
+  else WifiLink::makeDefault();
+  return true;
+}
+static void probeListFetch(bool clock)
+{
+  char path[160];
+  snprintf(path, sizeof(path), "/api/nestbox/ota/%s/probe.txt?vin=%s", s_token, telemetryVin());
+  long len = 0;
+  OtaConn& c = s_wc;
+  int code = httpGet(c, path, 0, &len);
+  String body = code == 200 ? readAll(c) : String();
+  c.stop();
+  probePlStore(code, body, clock);
+}
+static void probeTick()
+{
+  if (!s_token[0]) return;
+  if (probePlDue()) {
+    if (!netDefault()) { probePlStore(-1, String(), false); return; }   // counts as a try, again in 60 s
+    probeListFetch(false);
+  }
+  static uint32_t sentAt;
+  static int lastCode;
+  const char *text, *ver;
+  int n;
+  if (!probePlResult(&text, &n, &ver) || (sentAt && millis() - sentAt < 60000) || !netDefault()) return;
+  sentAt = millis() | 1;
+  char path[160];
+  snprintf(path, sizeof(path), "/api/nestbox/ota/%s/probe?v=%s", s_token, ver);
+  int code = httpPost(s_wc, path, (const uint8_t*)text, n, nullptr);
+  s_wc.stop();
+  if (code == 200) { probePlSent(); sentAt = 0; lastCode = 0; return; }
+  if (code != lastCode) {                     // once per new answer code; tried again every 60 s
+    char m[40];
+    snprintf(m, sizeof(m), "PROBE send ERR http=%d", code);
+    otaLog(m);
+  }
+  lastCode = code;
+}
+#endif
 
 // -------------------------------------------------------------- check ---
 // PG191 (14.11.2026, Vojtech "191 ano"): the download goes straight into the other app partition - no SD card
@@ -1084,6 +1146,11 @@ static void otaTask(void*)
     t0 = millis();
     sniffUpTick();                              // PG340
     otaSlow("sniffup", t0, 60000);
+#if NB_PROBE
+    t0 = millis();
+    probeTick();                                // CD13
+    otaSlow("probe", t0, 20000);
+#endif
     CellLink* cell = telemetryCellLink();     // p71
     if (cell && !cell->udpDiag) cell->udpDiag = udpDiagNote;
     if (cell && s_dCount && s_token[0] && !telemetryWifiForData() && millis() - s_dAt > 20000) {

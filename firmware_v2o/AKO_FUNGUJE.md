@@ -190,6 +190,21 @@ Server nestbox-ota 2.8.0 (/home/claude/GitHub/NestBox-OTA ota_server.py _sniff_p
   18:26:34 b378 „PART v2o_cd written - restart“, 18:26:40 b379 „FS 8128K > part 8064K - erased OK“, 18:26:41 „PART OK
   v2o_cd coredump 64K @ff0000 spiffs 8064K“ (sám pri prvom behu motora po OTA, bez príkazu).
 
+### 3.9 CD13 / FN308 probe podľa VIN (len env v2o_probe, telemetry.cpp „probe by VIN“ + ota.cpp probeTick; Vojtech 1.12. „1 ano“)
+- Štart motora -> 5 s VIN (OBD 09 02, PG233) -> HNEĎ GET OTA server `probe.txt?vin=<VIN>` (proxy na FleetNest GET
+  /api/ota/zariadenie/<id>/probe/?vin=) -> riadky `V\t<verzia>` + `Q\t<bus>\t<tx>\t<rx>\t<požiadavka>` (len čítacie služby, max 512).
+  Prázdna verzia / chyba siete -> znova o 60 s, kým beží motor, max 10× („PROBE list empty|ERR after 10 tries“).
+  Poistka: ten istý GET s WiFi zoznamom každé 2 h. Prečo ?vin=: nový box sa prihlási skôr, ako VIN prečíta.
+  Prvý GET najskôr ~60 s po štarte boxu (otaTask čaká na sieť a hodiny).
+- Verzia už hotová (NVS PRB_DONE) = nič. Inak „PROBE list v= n= bad=“, pri bežiacom motore „PROBE start“, otázky po jednej
+  (1 s bez odpovede). Motor vyp. = „PROBE stopped engine off i/n“, pri ďalšom štarte znova od prvej (žiadny polovičný výsledok).
+- Výsledok (PSRAM): riadok na otázku `<bus> <tx> <rx> <požiadavka> ok|nrc=<hex>|none|err=<výsledok nbread> <ms> <odpoveď hex>`
+  + `PROBE done v=<verzia> found=<počet ok>` (aj stavový riadok). POST `probe?v=<verzia>` na OTA server (kópia
+  /home/nestbox-ota/probes/<box>_<verzia>.txt, ďalej FleetNest POST probe/<verzia>/); 200 len keď FleetNest prijal,
+  inak box znova o 60 s („PROBE send ERR http=“). Po 200 „PROBE sent v=“ + PRB_DONE. Hlboký spánok / výpadok pred
+  odoslaním = výsledok stratený, probe beží znova.
+- OTA server nestbox-ota 2.9.0 (repo NestBox-OTA). Stav: NAPÍSANÉ 1.12., nebuildnuté, netestované.
+
 ## 4. Príkazy (FleetNest commands / web /api/control)
 SNIFF=1[,min] | SNIFF=0 | SNIFF? | SNIFF_BUSES= | SNIFF_LIMIT= | SNIFF_PURGE | SNIFF_VEH= ; OTA_READY | OTA_CHECK | OTA? |
 OTA_TOKEN= | OTA_HOST= | OTA_PORT= ; WIFI_SYNC | WIFI=1/0 ; LOG=<n|D<boot>|C<boot>>[,od] ; DEBUG=1/0 | DEBUG? ;

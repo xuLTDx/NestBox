@@ -1821,6 +1821,156 @@ static bool probeTick()
   return true;
 }
 
+// ---- CD13 / FleetNest FN308 (1.12.2026, Vojtech "1 ano"): probe by VIN - the question list comes from FleetNest.
+// Why: a customer puts a new box (channel v2o_probe) into a car and starts the engine; FleetNest picks the questions
+// for that car from its VIN (make / platform) and gives it a profile from the answers - no person in the loop.
+// Flow: vinTick reads the VIN 5 s after an engine start and sends it -> probePlVinRead() asks otaTask for the list
+// AT ONCE (probe.txt over the OTA server from FleetNest GET .../probe/); an empty list (FleetNest not ready yet) is
+// asked again every 60 s while the engine runs, at most 10 times (Vojtech 1.12.: "2 hodiny caka z nastartovanym
+// motorom?" - the 2 h WiFi-list clock stays only as a fallback for a changed list). A list whose version is already
+// done (NVS PRB_DONE) does nothing. The questions run one by one with the engine on (read services only, nbread.h);
+// engine off midway = the run is dropped and starts from the first question at the next engine start (no half
+// result). Result: one line per question "<bus> <tx> <rx> <request> ok|nrc=<hex>|none|err=<result> <ms> <answer
+// hex>" + "PROBE done v=<version> found=<n>" (found = ok lines), POSTed by otaTask (probe?v=) until the server says
+// 200, then PRB_DONE = version. The result is in PSRAM only: lost in deep sleep / power loss -> the probe runs again.
+#define PL_MAX      512                       // questions kept (the VW list is 136)
+#define PL_LINE     300                       // one result line at most (128 answer bytes = 256 hex)
+#define PL_RETRY_MS 60000UL
+#define PL_TRIES    10
+static NbRead* s_pl;                          // the list (PSRAM)
+static int s_plN;
+static char s_plVer[24], s_plDone[24];
+static volatile int s_plIdx = -1;             // the question running, -1 = none
+static char* s_plOut;                         // the result text (PSRAM)
+static int s_plOutLen, s_plFound;
+static volatile bool s_plReady;               // a finished result waits for the upload
+static volatile uint32_t s_plNextAt;          // otaTask: fetch the list at this millis(), 0 = not wanted
+static uint8_t s_plTries;
+static bool s_plLoaded;
+
+static void plLoadDone()
+{
+  if (s_plLoaded) return;
+  s_plLoaded = true;
+  size_t l = sizeof(s_plDone);
+  if (nvs_get_str(nvs, "PRB_DONE", s_plDone, &l) != ESP_OK) s_plDone[0] = 0;
+}
+
+void probePlVinRead() { s_plTries = 0; s_plNextAt = millis() | 1; }   // vinTick: the VIN was read
+bool probePlDue() { return s_plNextAt && s_engineOn && (int32_t)(millis() - s_plNextAt) >= 0; }
+
+// otaTask: the answer of probe.txt (code = HTTP code; clock = the 2 h fallback, no retries)
+void probePlStore(int code, const String& body, bool clock)
+{
+  plLoadDone();
+  // a run or an unsent result keeps its list: the loop task reads s_pl while this (otaTask) would overwrite it
+  if (s_plIdx >= 0 || s_plReady) { if (!clock) s_plNextAt = 0; return; }
+  char ver[24] = "";
+  int n = 0, bad = 0;
+  if (code == 200) {
+    if (!s_pl) s_pl = (NbRead*)ps_calloc(PL_MAX, sizeof(NbRead));
+    int from = 0;
+    while (s_pl && from < (int)body.length()) {
+      int to = body.indexOf('\n', from);
+      if (to < 0) to = body.length();
+      String ln = body.substring(from, to);
+      from = to + 1;
+      ln.trim();
+      if (ln.startsWith("V\t")) { snprintf(ver, sizeof(ver), "%s", ln.c_str() + 2); continue; }
+      if (!ln.startsWith("Q\t")) continue;
+      ln = ln.substring(2);
+      ln.replace('\t', ',');                  // "<bus>,<tx>,<rx>,<request>" = the READ= syntax
+      NbRead r;
+      if (n < PL_MAX && nbReadParse(ln.c_str(), &r) && nbReadAllowed(r.req, r.reqLen) && r.bus >= 1 && r.bus <= 3) s_pl[n++] = r;
+      else bad++;
+    }
+  }
+  if (!ver[0] || !n) {                        // nothing to ask (yet)
+    if (!clock && s_plNextAt) {
+      if (++s_plTries < PL_TRIES) s_plNextAt = (millis() + PL_RETRY_MS) | 1;
+      else { s_plNextAt = 0; statusLine(code == 200 ? "PROBE list empty after 10 tries" : "PROBE list ERR after 10 tries"); }
+    }
+    return;
+  }
+  s_plNextAt = 0;
+  if (!strcmp(ver, s_plDone) || (!strcmp(ver, s_plVer) && (s_plIdx >= 0 || s_plReady))) return;   // done / running
+  s_plIdx = -1;
+  s_plReady = false;
+  s_plN = n;
+  snprintf(s_plVer, sizeof(s_plVer), "%s", ver);
+  char m[56];
+  snprintf(m, sizeof(m), "PROBE list v=%.16s n=%d bad=%d", s_plVer, n, bad);
+  statusLine(m);
+}
+
+// otaTask: the result to upload; probePlSent() after the server's 200
+bool probePlResult(const char** text, int* len, const char** ver)
+{
+  if (!s_plReady) return false;
+  *text = s_plOut; *len = s_plOutLen; *ver = s_plVer;
+  return true;
+}
+void probePlSent()
+{
+  s_plReady = false;
+  snprintf(s_plDone, sizeof(s_plDone), "%s", s_plVer);
+  nvs_set_str(nvs, "PRB_DONE", s_plDone);
+  nvs_commit(nvs);
+  char m[56];
+  snprintf(m, sizeof(m), "PROBE sent v=%.16s", s_plVer);
+  statusLine(m);
+}
+
+static bool plTick()
+{
+  plLoadDone();
+  if (s_plIdx < 0) {
+    if (!s_plN || s_plReady || !s_engineOn || !strcmp(s_plVer, s_plDone)) return false;
+    if (!s_plOut) s_plOut = (char*)ps_malloc(PL_MAX * PL_LINE + 64);
+    if (!s_plOut) return false;
+    s_plOutLen = 0; s_plOut[0] = 0; s_plFound = 0; s_plIdx = 0;
+    char m[56];
+    snprintf(m, sizeof(m), "PROBE start v=%.16s n=%d", s_plVer, s_plN);
+    statusLine(m);
+    return true;
+  }
+  if (!s_engineOn) {                          // no half result: again from the first question at the next start
+    char m[56];
+    snprintf(m, sizeof(m), "PROBE stopped engine off %d/%d", s_plIdx, s_plN);
+    statusLine(m);
+    s_plIdx = -1;
+    return false;
+  }
+  if (s_plIdx >= s_plN) {
+    s_plOutLen += snprintf(s_plOut + s_plOutLen, 64, "PROBE done v=%s found=%d\n", s_plVer, s_plFound);
+    char m[56];
+    snprintf(m, sizeof(m), "PROBE done v=%.16s found=%d", s_plVer, s_plFound);
+    statusLine(m);
+    s_plIdx = -1;
+    s_plReady = true;
+    return true;
+  }
+  NbRead r = s_pl[s_plIdx];
+  static uint8_t resp[NB_READ_MAX];
+  int len = 0; uint8_t nrc = 0;
+  uint32_t t0 = millis();
+  int res = busExchange(&r, resp, sizeof(resp), &len, &nrc);
+  uint32_t ms = millis() - t0;
+  char* o = s_plOut + s_plOutLen;
+  int n = snprintf(o, PL_LINE, "%u %X %X ", (unsigned)r.bus, (unsigned)r.txId, (unsigned)r.rxId);
+  for (int i = 0; i < r.reqLen; i++) n += snprintf(o + n, PL_LINE - n, "%02X", r.req[i]);
+  if (res == NBR_OK) { n += snprintf(o + n, PL_LINE - n, " ok"); s_plFound++; }
+  else if (res == NBR_NRC) n += snprintf(o + n, PL_LINE - n, " nrc=%02X", (unsigned)nrc);
+  else if (res == NBR_NO_REPLY) n += snprintf(o + n, PL_LINE - n, " none");
+  else n += snprintf(o + n, PL_LINE - n, " err=%d", res);   // e.g. 5 = only the first frame came (FN310-3)
+  n += snprintf(o + n, PL_LINE - n, " %lu ", (unsigned long)ms);
+  for (int i = 0; i < len && n < PL_LINE - 4; i++) n += snprintf(o + n, PL_LINE - n, "%02X", resp[i]);
+  n += snprintf(o + n, PL_LINE - n, "\n");
+  s_plOutLen += n;
+  s_plIdx++;
+  return true;
+}
+
 // ---- p86 (28.10.2026): DID scan of one ECU - 22 <DID> for every DID of a range; every positive
 // answer as an SD event line "SCAN <tx> <DID> <answer hex>" (download: /api/events/0), counts at the end
 // as a FleetNest line. Web: SCAN=<bus>,<tx hex>,<rx hex>,<from hex>,<to hex>; SCAN? ; SCAN=0 stops.
@@ -1964,6 +2114,9 @@ static bool vinTick()
   bool ok = res == NBR_OK && len >= 19 && resp[0] == 0x49 && resp[1] == 0x02;
   for (int i = 0; ok && i < 17; i++) ok = vinChar(resp[len - 17 + i]);   // the VIN = the last 17 bytes
   if (!ok) return true;
+#if NB_PROBE
+  probePlVinRead();                           // CD13: the question list for this car now
+#endif
   char v[18];
   memcpy(v, resp + len - 17, 17);
   v[17] = 0;
@@ -2149,6 +2302,8 @@ void readTick()
 {
 #if NB_PROBE
   scanAutoTick();                           // p86 loop: start at engine START, stop at STOP
+  if (vinTick()) return;                    // PG233 first: CD13 needs the VIN for its list
+  if (plTick()) return;                     // CD13: probe by VIN, one question per call
   if (probeTick()) return;                  // p84: the probe owns the bus while it runs
   if (scanTick()) return;                   // p86
 #endif
