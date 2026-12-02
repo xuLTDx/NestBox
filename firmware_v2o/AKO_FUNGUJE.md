@@ -214,7 +214,12 @@ Server nestbox-ota 2.8.0 (/home/claude/GitHub/NestBox-OTA ota_server.py _sniff_p
   /home/nestbox-ota/probes/<box>_<verzia>.txt, ďalej FleetNest POST probe/<verzia>/); 200 len keď FleetNest prijal,
   inak box znova o 60 s („PROBE send ERR http=“). Po 200 „PROBE sent v=“ + PRB_DONE. Hlboký spánok / výpadok pred
   odoslaním = výsledok stratený, probe beží znova.
-- OTA server nestbox-ota 2.9.0 (repo NestBox-OTA). Stav: NAPÍSANÉ 1.12., nebuildnuté, netestované.
+- OTA server nestbox-ota 2.9.0+ (repo NestBox-OTA).
+- Overené 2.12.2026 2Z (U9K2652Z) v Caddy, probe build Dec  1 2026 14:24:21, b1059, motor beží: auto s profilom 2K -> FleetNest
+  vracal prázdny zoznam (FN314-3, chýbala žiadosť FN328) -> 14:27:04 „PROBE list empty after 10 tries“; po žiadosti
+  (FleetNest) + WIFI_SYNC: 14:27:35 CMD WIFI_SYNC OK, :36 „PROBE list v=d81ec06b7c71 n=1“, :37 start, :38 done found=1,
+  :39 sent; odpoveď 0x715->0x77F (airbag) 22F187 ok 77 ms = 62 F187 „2K5959655“ (diel airbagu 2K) = platforma 2K;
+  FleetNest fleet_proberun zapísaný, probe_requested_at zrušený. Nedostatok: prázdny zoznam box 10 min nehlási.
 
 ## 4. Príkazy (FleetNest commands / web /api/control)
 SNIFF=1[,min] | SNIFF=0 | SNIFF? | SNIFF_BUSES= | SNIFF_LIMIT= | SNIFF_PURGE | SNIFF_VEH= ; OTA_READY | OTA_CHECK | OTA? |
