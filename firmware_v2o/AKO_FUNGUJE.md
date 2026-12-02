@@ -62,7 +62,7 @@ CD1 (v2o_probe): PROBE=<bus>,VW z FleetNest aj webu – 136 adries (0x700–0x77
 | web.cpp | lokálne API (/api/control, /api/sniff/…, /api/serial, /api/log, /api/ota) |
 | errreport.cpp | „ERR <oblasť> <čo>“ / „OK …“ riadky, opakovania x<n> |
 | crash.cpp, dbglog.cpp, netlog.cpp, wdt.cpp | pád (RTC + coredump), debug log na SD (DEBUG=1), /api/serial kruh, watchdog |
-| clocktrust.cpp | po spánku sa hodinám neverí, kým ich nenastaví server/GNSS/NTP |
+| clocktrust.cpp | po KAŽDOM štarte (PG362 2.12., predtým len po spánku PG259) sa hodinám neverí, kým ich nenastaví server pri prihlásení / GNSS / NTP; záznamy z tej doby čakajú (max 10 min, TXQ_UNTIMED_HOLD_MS) a pred odoslaním dostanú čas spätne: teraz − (millis teraz − ms značka záznamu), len v tom istom štarte. Riadok „CLOCK <zdroj> after sleep|start ±Ns“ (opravený posun) alebo „CLOCK <zdroj> set“ (hodiny neboli). Prečo: Peugeot 30.11. b374 18 záznamov 2076 (Claude/clock_2076/ROZBOR.md) |
 | install.cpp | inštalačný režim (vlastná WiFi NestBox-<ID>, mini stránka) |
 | canbus1.cpp, mcp2515.cpp | CAN1 (TWAI), CAN2/CAN3 (MCP2515) – len počúvanie |
 

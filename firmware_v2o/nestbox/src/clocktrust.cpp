@@ -7,7 +7,7 @@
 
 #define CLOCK_VALID_T 1735689600            // 2025-01-01: anything earlier = the clock was never set
 
-static volatile bool s_trusted = true;      // power-on / restart: only the > 2025 check counts (as before)
+static volatile bool s_trusted;             // PG362: not trusted after any start until login / GNSS / NTP
 static volatile bool s_afterSleep;
 static time_t s_wakeClock;                  // the clock right after the wake (RTC, fast)
 static uint32_t s_wakeMs;
@@ -30,11 +30,9 @@ static void onNtp(struct timeval* tv) { markTrusted(tv->tv_sec, "ntp"); }
 void clockTrustBegin()
 {
   s_afterSleep = esp_reset_reason() == ESP_RST_DEEPSLEEP;
-  if (s_afterSleep) {
-    s_wakeClock = time(nullptr);
-    s_wakeMs = millis();
-    s_trusted = false;
-  }
+  s_wakeClock = time(nullptr);              // PG362: every start (power-on: < 2025 = no clock)
+  s_wakeMs = millis();
+  s_trusted = false;
   sntp_set_time_sync_notification_cb(onNtp);
 }
 
@@ -55,6 +53,7 @@ bool clockTakeLine(char* out, int cap)
 {
   if (!s_lineReady) return false;
   s_lineReady = false;
-  snprintf(out, cap, "CLOCK %s after sleep %+lds", s_src ? s_src : "?", s_drift);
+  if (s_wakeClock <= CLOCK_VALID_T) snprintf(out, cap, "CLOCK %s set", s_src ? s_src : "?");   // there was no clock
+  else snprintf(out, cap, "CLOCK %s after %s %+lds", s_src ? s_src : "?", s_afterSleep ? "sleep" : "start", s_drift);
   return true;
 }

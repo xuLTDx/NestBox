@@ -599,7 +599,7 @@ static void wifiJoinEnd(bool ok)
 void setup()
 {
   telemetryEarly();                           // first: the delivery queue's PSRAM reserve (txqueue.h)
-  clockTrustBegin();                          // PG259: after a deep-sleep wake the clock waits for login / GNSS / NTP
+  clockTrustBegin();                          // PG259/PG362: after any start the clock waits for login / GNSS / NTP
   if (g_lastStep.magic == LASTSTEP_MAGIC && esp_reset_reason() != ESP_RST_POWERON) {
     memcpy(s_prevStep, g_lastStep.text, sizeof(s_prevStep));
     s_prevStep[sizeof(s_prevStep) - 1] = 0;
