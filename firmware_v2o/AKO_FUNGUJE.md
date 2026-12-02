@@ -9,6 +9,7 @@ Buildy (FleetNest Device.firmware, overené 30.11.2026 14:xx): J0 U9K2M3J0 = Nov
 11:51:49, OTA VALID boot 374; nová tabuľka oddielov s coredump od 30.11. 18:26 b379, pozri 3.8).
 
 Súvisiace (čítať pred tvrdením):
+- strom firmvéru (úlohy, štart, slučka, verejné funkcie so vstupmi/výstupmi, rozhrania navonok): firmware_v2o/STROM.md (CD22)
 - merania (odber, napätia, časy): /home/claude/notes/MERANIA.md
 - údaje auta K0 (čo je overené, zdroj, PID): /home/claude/Claude/toyota_sniff/K0_TABULKA.md
 - stav projektu, boxy: /home/claude/notes/PROJEKT_STAV.md
