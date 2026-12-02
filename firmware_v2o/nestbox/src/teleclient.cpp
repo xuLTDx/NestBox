@@ -25,7 +25,15 @@ void webSetApAllowed(bool on);            // web.cpp (K12 switch)
 bool wifiRequest(bool on);                // main.cpp (PG65)
 
 extern const char FW_BUILD_STR[];
+// CD21 (2.12.2026, FN355): the login sends the build kind as ota.cpp OTA_VARIANT does - FleetNest keeps it in
+// Device.variant and the OTA push watcher reads it there (one place, Vojtech 2.12.: "nie je to už vo fleetnest?")
+#if NB_PROBE
+#define FIRMWARE_VARIANT "NestBox_v2O_probe"
+#elif NB_TEST_BUILD
+#define FIRMWARE_VARIANT "NestBox_v2O_test"
+#else
 #define FIRMWARE_VARIANT "NestBox_v2O"
+#endif
 
 char devid[12];
 

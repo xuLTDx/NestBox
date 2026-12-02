@@ -137,8 +137,9 @@ každých 200 ms, zobudí pri ≥ 12,8 V; každé 3 h hlásenie zo státia (GNSS
   = ten druh, iný kanál = stabilný. Rovnaký druh → len novší build; iný druh → build kanála aj keď je starší (návrat zo
   sondy na stabilný bez nového vydania); presne ten istý build → nikdy (starý probe build hlási NestBox_v2O, inak by sa
   sťahoval dokola). Prečo: 2Z na probe builde 1.12. by sa na stabilný 28.11. nevrátil. Staré buildy = stabilný.
-- CD21 (2.12., FN355, nestbox-ota 2.12.0): to isté pravidlo aj pre OTA_READY – server si pamätá variant z každej meta.json
-  (box_variants.json), watcher pošle OTA_READY aj pri návrate na starší stabilný build. Prečo: po schválení auta má box
+- CD21 (2.12., FN355, nestbox-ota 2.12.0): to isté pravidlo aj pre OTA_READY – box pri prihlásení posiela VARIANT s druhom
+  buildu (teleclient.cpp FIRMWARE_VARIANT = OTA_VARIANT), FleetNest ho drží v Device.variant, watcher ho číta odtiaľ
+  a pošle OTA_READY aj pri návrate na starší stabilný build. Prečo: po schválení auta má box
   stabilný build hneď (FN355 bod 7), predtým až pri ďalšom štarte / do 6 h.
 - Hlásenie zo státia (build Nov 28 2026 11:57:24, Vojtech 28.11. „3 áno“): hneď po sieti len kontrola buildu + sťahovanie
   (nie WiFi zoznam, LOG, sniff, flash); nie pri nízkej batérii; sťahovanie pokračuje pri ďalšom prebudení (OTAD_OFF, 64 KB).
