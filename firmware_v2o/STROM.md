@@ -107,10 +107,13 @@ Formát: `funkcia(vstup) → výstup` – kto volá.
 - PID čísla: telemetry.cpp:46-75, store.h:13-26 (spoločné s FleetNest apps/telemetry/pids.py); stavové riadky = PID 0x399
 - odpoveď servera `<telo>*<CS>`, ACK + príkazy `CMD:<príkaz>` (udpmsg.h, teleclient.cpp)
 ### Box ↔ OTA server (HTTPS, /api/nestbox/ota/<token>/…; ota.cpp)
-- meta.json?build=<build>&variant=NestBox_v2O[_probe|_test] → info o builde (ota.cpp:530); firmware.bin (596, Range)
+- meta.json?build=<build>&variant=NestBox_v2O[_probe|_test] → `{"available": false}` alebo
+  `{"available": true, "size": <bajty>, "sha256": "<64 hex>"}` (NestBox-OTA ota_server.py:312-346; box číta ota.cpp:550-562);
+  firmware.bin (596, Range)
 - ota_confirm?size=&sha256= (676); diag?l=<riadok> (724)
 - profile.txt → riadky V/M/E/C/U/O/B/F (ota.cpp:340, formát profile.h:7-23)
-- wifi.txt → zoznam WiFi miest (ota.cpp:372, formát wifiplaces.h)
+- wifi.txt → jedna sieť na riadok, TAB: `<lat>\t<lon>\t<polomer m>\t<názov>\t<heslo>`; polomer 0 = sieť bez adresy
+  (hotspot mobilu) (ota.cpp:372, wifiplaces.h:9-12). Heslá sa nikde nevypisujú.
 - probe.txt?vin=<VIN> → `V\t<verzia>` + `Q\t<bus>\t<tx hex>\t<rx hex>\t<požiadavka hex>` (ota.cpp:426; len probe build)
 - POST probe?v=<verzia> → riadky `<bus> <tx> <rx> <req> ok|nrc=|none|err= <ms> <hex>` + `PROBE done v= found=` (ota.cpp:448)
 - POST log?file=&off=&size= (865) – súbor /DATA/<n>.CSV, /DEBUG/D<n>.LOG, /DEBUG/C<n>.LOG
@@ -118,5 +121,4 @@ Formát: `funkcia(vstup) → výstup` – kto volá.
 
 ## 6. Čo tu ešte chýba (doplniť)
 1) vnútorné funkcie telemetry.cpp (record/net/cell, READ, VIN, sonda) so vstupmi a výstupmi;
-2) metódy CellLink (cellmodem.h);
-3) presný formát meta.json a wifi.txt (číta ota.cpp / wifiplaces.cpp) – zapísať z kódu.
+2) metódy CellLink (cellmodem.h).
