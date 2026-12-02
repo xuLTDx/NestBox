@@ -297,9 +297,18 @@ void TeleClientUDP::onMessage(char* msg, UdpRx* rx)
       snprintf(m, sizeof(m), "CMD %s %s", cmdp + 4, sniffSetVehicle(cmdp + 14) ? "OK" : "ERR");
       statusLine(m);
     }
-#if NESTBOX_DIAG                                // p60: debug D3 (NAVRH 7) - not in the final build
+    // CD23 (2.12.2026, Vojtech "355 áno" / FN355): sleep / ULP tests only in the test build (env v2o_test, NESTBOX_DIAG),
+    // GPS_TEST only in the probe build (env v2o_probe, NB_PROBE) - a new box from the factory runs the probe build in a
+    // customer car, the sleep tests are bench tests; GPS_TEST is a car test (Vojtech: "GPS_TEST nechaj v probe").
+#if NESTBOX_DIAG                                // p60: debug D3 (NAVRH 7) - not in the car build
     if (cmdp && (!strcmp(cmdp + 4, "ULP_READ") || !strcmp(cmdp + 4, "STANDBY?") ||
-                 !strncmp(cmdp + 4, "SLEEP_ULP=", 10) || !strncmp(cmdp + 4, "GPS_TEST=", 9))) {   // p59: sleep tests from FleetNest (standby.h)
+                 !strncmp(cmdp + 4, "SLEEP_ULP=", 10))) {   // p59: sleep tests from FleetNest (standby.h)
+      nbout.printf("[UDP] CMD:%s\n", cmdp + 4);
+      standbyRemote(cmdp + 4);
+    }
+#endif
+#if NB_PROBE
+    if (cmdp && !strncmp(cmdp + 4, "GPS_TEST=", 9)) {   // p66: GNSS start test from FleetNest (standby.cpp)
       nbout.printf("[UDP] CMD:%s\n", cmdp + 4);
       standbyRemote(cmdp + 4);
     }

@@ -36,7 +36,7 @@ http://<IP>/api/... (zo servera aj NAS, keď je box na uLTD_ext alebo NTLIRIS), 
 
 Build (28.11. CD5, premenované z ovms33): `pio run -e v2o` (bežný do áut), skúšobné `v2o_load/_crash/_fullq/_batt`; výstup `.pio/build/v2o/`.
 Postup opravy FW (Vojtech 28.11. „áno“): VOĽNÝ box, na ktorom sa chyba dá testovať (nie box v aute s chybou) -> kanál v2o_test (na ňom najprv stabilný FW, nič nové) -> opravy publikované len na v2o_test, test na voľnom boxe -> overená oprava do stabilného (v2o_a3, zostavený posledný = novší) -> box späť na v2o_a3.
-CD15 (28.11.): `v2o_probe` = PROBE/SCAN + skúšky spánku/ULP/GPS/watchdog + AT= (NB_PROBE + NESTBOX_DIAG); `v2o_test` = len oprava chyby FW (ako v2o). Sniff ostáva aj v stabilnom (CD16).
+CD23 (2.12., FN355 „355 áno“; predtým CD15): `v2o_probe` = továrenský build novej krabičky = bežný + sonda podľa VIN + PROBE/SCAN + GPS_TEST (NB_PROBE); `v2o_test` = oprava chyby FW + SLEEP_TEST, SLEEP_ULP, ULP_READ, STANDBY?, WDT_TEST, AT= (NB_TEST_BUILD + NESTBOX_DIAG). Prečo: probe build ide do auta zákazníka, testy spánku/watchdogu a AT= sú na stôl. Sniff ostáva aj v stabilnom (CD16).
 CD6 (28.11.): bežný `v2o` BEZ ladiacich príkazov (D1–D4, WDT_TEST, GPS_TEST, AT=) a bez PROBE/SCAN; tie sú len v `v2o_test`
 (-DNESTBOX_DIAG=1, stôl) a `v2o_probe` (-DNB_PROBE=1, nové auto).
 CD1 (v2o_probe): PROBE=<bus>,VW z FleetNest aj webu – 136 adries (0x700–0x77F, odpoveď +0x6A; 0x7E0–0x7E7, odpoveď +8), 22 F187
@@ -137,6 +137,9 @@ každých 200 ms, zobudí pri ≥ 12,8 V; každé 3 h hlásenie zo státia (GNSS
   = ten druh, iný kanál = stabilný. Rovnaký druh → len novší build; iný druh → build kanála aj keď je starší (návrat zo
   sondy na stabilný bez nového vydania); presne ten istý build → nikdy (starý probe build hlási NestBox_v2O, inak by sa
   sťahoval dokola). Prečo: 2Z na probe builde 1.12. by sa na stabilný 28.11. nevrátil. Staré buildy = stabilný.
+- CD21 (2.12., FN355, nestbox-ota 2.12.0): to isté pravidlo aj pre OTA_READY – server si pamätá variant z každej meta.json
+  (box_variants.json), watcher pošle OTA_READY aj pri návrate na starší stabilný build. Prečo: po schválení auta má box
+  stabilný build hneď (FN355 bod 7), predtým až pri ďalšom štarte / do 6 h.
 - Hlásenie zo státia (build Nov 28 2026 11:57:24, Vojtech 28.11. „3 áno“): hneď po sieti len kontrola buildu + sťahovanie
   (nie WiFi zoznam, LOG, sniff, flash); nie pri nízkej batérii; sťahovanie pokračuje pri ďalšom prebudení (OTAD_OFF, 64 KB).
   Prečo: J0 27.11. 20:54 OTA_READY v státí, do 28.11. 09:31 (5 prebudení) build nestiahol (otaTask čakal 60 s).
